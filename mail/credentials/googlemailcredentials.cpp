@@ -128,50 +128,64 @@ bool GoogleMailCredentials::fetchToken(bool forceRefresh)
     if (forceRefresh)
         params.insert(QStringLiteral("ForceTokenRefresh"), true);
 
-    SignOn::Identity *identity = SignOn::Identity::existingIdentity(credentialsId);
-    if (!identity) {
-        m_status = Failed;
-        m_error = QStringLiteral("signon identity not found");
-        qWarning() << "GoogleMailCredentials:" << m_error << credentialsId;
-        return false;
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        SignOn::Identity *identity = SignOn::Identity::existingIdentity(credentialsId);
+        if (!identity) {
+            m_status = Failed;
+            m_error = QStringLiteral("signon identity not found");
+            qWarning() << "GoogleMailCredentials:" << m_error << credentialsId;
+            return false;
+        }
+
+        SignOn::AuthSessionP session = identity->createSession(method);
+        if (!session) {
+            m_status = Failed;
+            m_error = QStringLiteral("cannot create signon session");
+            return false;
+        }
+
+        QEventLoop loop;
+        QTimer timeout;
+        timeout.setSingleShot(true);
+        bool done = false;
+        connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+        connect(session, &SignOn::AuthSession::response, &loop, [&](const SignOn::SessionData &resp) {
+            m_accessToken = resp.toMap().value(QStringLiteral("AccessToken")).toString();
+            done = true;
+            loop.quit();
+        });
+        connect(session, &SignOn::AuthSession::error, &loop, [&](const SignOn::Error &err) {
+            m_error = err.message();
+            done = true;
+            loop.quit();
+        });
+
+        timeout.start(15000);
+        session->process(SignOn::SessionData(params), mechanism);
+        if (!done)
+            loop.exec();
+        timeout.stop();
+
+        if (!m_accessToken.isEmpty()) {
+            m_status = Ready;
+            return true;
+        }
+
+        const bool busy = m_error.contains(QStringLiteral("busy"), Qt::CaseInsensitive)
+            || m_error.contains(QStringLiteral("Failed to I/O session data"), Qt::CaseInsensitive);
+        if (attempt == 0 && busy) {
+            qWarning() << "GoogleMailCredentials: signon busy, retrying once:" << m_error;
+            m_error.clear();
+            QEventLoop wait;
+            QTimer::singleShot(1500, &wait, &QEventLoop::quit);
+            wait.exec();
+            continue;
+        }
+        break;
     }
 
-    SignOn::AuthSessionP session = identity->createSession(method);
-    if (!session) {
-        m_status = Failed;
-        m_error = QStringLiteral("cannot create signon session");
-        return false;
-    }
-
-    QEventLoop loop;
-    QTimer timeout;
-    timeout.setSingleShot(true);
-    bool done = false;
-    connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
-    connect(session, &SignOn::AuthSession::response, &loop, [&](const SignOn::SessionData &resp) {
-        m_accessToken = resp.toMap().value(QStringLiteral("AccessToken")).toString();
-        done = true;
-        loop.quit();
-    });
-    connect(session, &SignOn::AuthSession::error, &loop, [&](const SignOn::Error &err) {
-        m_error = err.message();
-        done = true;
-        loop.quit();
-    });
-
-    timeout.start(15000);
-    session->process(SignOn::SessionData(params), mechanism);
-    if (!done)
-        loop.exec();
-    timeout.stop();
-
-    if (m_accessToken.isEmpty()) {
-        m_status = Failed;
-        if (m_error.isEmpty()) m_error = QStringLiteral("timed out waiting for signon");
-        qWarning() << "GoogleMailCredentials: token failed:" << m_error;
-        return false;
-    }
-
-    m_status = Ready;
-    return true;
+    m_status = Failed;
+    if (m_error.isEmpty()) m_error = QStringLiteral("timed out waiting for signon");
+    qWarning() << "GoogleMailCredentials: token failed:" << m_error;
+    return false;
 }
