@@ -32,5 +32,5 @@ target_link_libraries(googlecontacts-client PRIVATE
 target_compile_options(googlecontacts-client PRIVATE ${BUTEO_CFLAGS_OTHER} ${ACCOUNTS_CFLAGS_OTHER} ${QTCONTACTS_CFLAGS_OTHER})
 
 install(TARGETS googlecontacts-client LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}/buteo-plugins-qt6/oopp)
-install(FILES src/xmls/client/googlecontacts.xml DESTINATION /etc/buteo/profiles/client)
-install(FILES src/xmls/sync/google.Contacts.xml DESTINATION /etc/buteo/profiles/sync)
+install(FILES src/xmls/client/googlecontacts.xml DESTINATION ${CMAKE_INSTALL_FULL_SYSCONFDIR}/buteo/profiles/client)
+install(FILES src/xmls/sync/google.Contacts.xml DESTINATION ${CMAKE_INSTALL_FULL_SYSCONFDIR}/buteo/profiles/sync)
