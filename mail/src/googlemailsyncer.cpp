@@ -1,6 +1,8 @@
 #include "googlemailsyncer.h"
 
 #include <QDateTime>
+#include <QDBusConnection>
+#include <QDBusInterface>
 #include <QDebug>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -193,6 +195,8 @@ void GoogleMailSyncer::saveMessages()
         inboxId = inbox.id();
     }
 
+    const bool hadPreviousSync = !m_account->value(QStringLiteral("google_mail_last_sync")).toString().isEmpty();
+
     int saved = 0;
     for (const auto &m : std::as_const(m_messages)) {
         const QString msgId = m.value(QStringLiteral("id")).toString();
@@ -211,12 +215,14 @@ void GoogleMailSyncer::saveMessages()
             msg = QMailMessage::fromRfc2822(raw);
         }
 
+        const bool unread = m.value(QStringLiteral("labelIds")).toArray().contains(QStringLiteral("UNREAD"));
+
         msg.setMessageType(QMailMessage::Email);
         msg.setParentAccountId(accountId);
         msg.setParentFolderId(inboxId);
         msg.setStatus(QMailMessage::Incoming, true);
-        msg.setStatus(QMailMessage::New, false);
-        msg.setStatus(QMailMessage::Read, !m.value(QStringLiteral("labelIds")).toArray().contains(QStringLiteral("UNREAD")));
+        msg.setStatus(QMailMessage::New, hadPreviousSync && unread);
+        msg.setStatus(QMailMessage::Read, !unread);
         msg.setStatus(QMailMessage::ContentAvailable, true);
 
         const qint64 internalMs = m.value(QStringLiteral("internalDate")).toString().toLongLong();
@@ -232,10 +238,41 @@ void GoogleMailSyncer::saveMessages()
             msg.setBody(QMailMessageBody::fromData(m.value(QStringLiteral("snippet")).toString(), type, QMailMessageBody::Base64));
         }
 
-        if (store->addMessage(&msg))
+        if (store->addMessage(&msg)) {
             saved++;
-        else
+
+            // QMF client-side addMessage() may not propagate messagesAdded to
+            // other processes (e.g. emailnotificationd), so publish directly.
+            // Skip the initial bulk import to avoid a notification storm.
+            if (hadPreviousSync && unread) {
+                const QString sender = msg.from().toString().isEmpty()
+                    ? QStringLiteral("Gmail")
+                    : msg.from().toString();
+                const QString subject = msg.subject().isEmpty()
+                    ? QStringLiteral("(no subject)")
+                    : msg.subject();
+                QDBusInterface notif(QStringLiteral("org.freedesktop.Notifications"),
+                                     QStringLiteral("/org/freedesktop/Notifications"),
+                                     QStringLiteral("org.freedesktop.Notifications"));
+                if (notif.isValid()) {
+                    QVariantMap hints;
+                    hints.insert(QStringLiteral("category"), QStringLiteral("email.arrived"));
+                    hints.insert(QStringLiteral("x-nemo-preview-summary"), sender);
+                    hints.insert(QStringLiteral("x-nemo-preview-body"), subject);
+                    notif.call(QStringLiteral("Notify"),
+                               QStringLiteral("glacier-mail"),
+                               static_cast<uint>(0),
+                               QStringLiteral("icon-lock-email"),
+                               sender,
+                               subject,
+                               QStringList(),
+                               hints,
+                               -1);
+                }
+            }
+        } else {
             qWarning() << "GoogleMailSyncer: failed to store message" << msg.subject();
+        }
     }
 
     m_account->selectService(Accounts::Service());
