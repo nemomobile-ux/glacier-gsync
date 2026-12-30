@@ -32,7 +32,7 @@ target_link_libraries(googlemail-client PRIVATE
 target_compile_options(googlemail-client PRIVATE ${BUTEO_CFLAGS_OTHER} ${ACCOUNTS_CFLAGS_OTHER} ${QMFCLIENT_CFLAGS_OTHER})
 
 install(TARGETS googlemail-client LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}/buteo-plugins-qt6/oopp)
-install(FILES src/xmls/client/googlemail.xml DESTINATION /etc/buteo/profiles/client)
-install(FILES src/xmls/sync/google.Mail.xml DESTINATION /etc/buteo/profiles/sync)
+install(FILES src/xmls/client/googlemail.xml DESTINATION ${CMAKE_INSTALL_FULL_SYSCONFDIR}/buteo/profiles/client)
+install(FILES src/xmls/sync/google.Mail.xml DESTINATION ${CMAKE_INSTALL_FULL_SYSCONFDIR}/buteo/profiles/sync)
 
 add_subdirectory(credentials)

@@ -34,5 +34,5 @@ target_link_libraries(googlecalendar-client PRIVATE
 target_compile_options(googlecalendar-client PRIVATE ${BUTEO_CFLAGS_OTHER} ${ACCOUNTS_CFLAGS_OTHER} ${MKCAL_CFLAGS_OTHER})
 
 install(TARGETS googlecalendar-client LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}/buteo-plugins-qt6/oopp)
-install(FILES src/xmls/client/googlecalendar.xml DESTINATION /etc/buteo/profiles/client)
-install(FILES src/xmls/sync/google.Calendars.xml DESTINATION /etc/buteo/profiles/sync)
+install(FILES src/xmls/client/googlecalendar.xml DESTINATION ${CMAKE_INSTALL_FULL_SYSCONFDIR}/buteo/profiles/client)
+install(FILES src/xmls/sync/google.Calendars.xml DESTINATION ${CMAKE_INSTALL_FULL_SYSCONFDIR}/buteo/profiles/sync)
